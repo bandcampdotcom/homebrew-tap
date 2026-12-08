@@ -23,19 +23,13 @@ class Zookeeper38 < Formula
     sha256 "2fae7f51e4f92e8e3536e5f9ac193cb0f4237d194b982bb00b5c8644389c901f"
   end
 
-  def default_zk_env
-    <<~EOS
-      [ -z "$ZOOCFGDIR" ] && export ZOOCFGDIR="#{etc}/zookeeper"
-    EOS
-  end
-
   def install
     system "mvn", "install", "-Pfull-build", "-DskipTests"
 
     system "tar", "-xf", "zookeeper-assembly/target/apache-zookeeper-#{version}-bin.tar.gz"
     binpfx = "apache-zookeeper-#{version}-bin"
     libexec.install binpfx+"/bin", binpfx+"/lib", "zookeeper-contrib"
-    rm_f Dir["build-bin/bin/*.cmd"]
+    rm Dir["build-bin/bin/*.cmd"]
 
     system "tar", "-xf", "zookeeper-assembly/target/apache-zookeeper-#{version}-lib.tar.gz"
     libpfx = "apache-zookeeper-#{version}-lib"
@@ -48,13 +42,13 @@ class Zookeeper38 < Formula
     (var/"run/zookeeper/data").mkpath
 
     Pathname.glob("#{libexec}/bin/*.sh") do |path|
-      next if path == libexec+"bin/zkEnv.sh"
+      next if path == libexec/"bin/zkEnv.sh"
 
       script_name = path.basename
       bin_name    = path.basename ".sh"
       (bin+bin_name).write <<~EOS
         #!/bin/bash
-        export JAVA_HOME="${JAVA_HOME:-#{Formula["openjdk"].opt_prefix}}"
+        export JAVA_HOME="${JAVA_HOME:-#{formula_opt_prefix("openjdk")}}"
         . "#{etc}/zookeeper/defaults"
         exec "#{libexec}/bin/#{script_name}" "$@"
       EOS
@@ -66,17 +60,16 @@ class Zookeeper38 < Formula
     (etc/"zookeeper").install "conf/zoo.cfg"
 
     (pkgshare/"examples").install "conf/logback.xml", "conf/zoo_sample.cfg"
+    pkgshare.install resource("default_logback_xml")
   end
 
-  def post_install
-    tmpdir = Pathname.new(Dir.mktmpdir)
-    tmpdir.install resource("default_logback_xml")
-
-    defaults = etc/"zookeeper/defaults"
-    defaults.write(default_zk_env) unless defaults.exist?
-
-    logback_xml = etc/"zookeeper/logback.xml"
-    logback_xml.write(tmpdir/"default_logback_xml") unless logback_xml.exist?
+  post_install_steps do
+    write_file "zookeeper/defaults", <<~EOS, base: :etc, overwrite: false
+      [ -z "$ZOOCFGDIR" ] && export ZOOCFGDIR="{{etc}}/zookeeper"
+    EOS
+    unless_path_exists "zookeeper/logback.xml", base: :etc do
+      copy "logback.xml", "zookeeper/logback.xml", source_base: :pkgshare, target_base: :etc
+    end
   end
 
   service do
