@@ -24,6 +24,15 @@ class Zookeeper38 < Formula
   end
 
   def install
+    # The C client's pom runs `aclocal -I /usr/share/aclocal`. On Linux that puts the
+    # distro's libtool macros ahead of Homebrew's libtool, and the build then fails with
+    # a libtool version mismatch. Leave aclocal on Homebrew's own search path instead.
+    if OS.linux?
+      inreplace "zookeeper-client/zookeeper-client-c/pom.xml",
+                "<ACLOCAL>aclocal -I /usr/share/aclocal</ACLOCAL>",
+                "<ACLOCAL>aclocal</ACLOCAL>"
+    end
+
     system "mvn", "install", "-Pfull-build", "-DskipTests"
 
     system "tar", "-xf", "zookeeper-assembly/target/apache-zookeeper-#{version}-bin.tar.gz"
